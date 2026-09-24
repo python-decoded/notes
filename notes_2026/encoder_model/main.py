@@ -1,3 +1,4 @@
+# pip install laya
 import laya
 
 agent = laya.load("convaiinnovations/laya",
