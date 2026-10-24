@@ -53,4 +53,6 @@ if __name__ == "__main__":
     data = client.get_comments(video_id, limit=10)
     df = pd.DataFrame((d.model_dump(mode="json").values() for d in data),
                       columns=Comment.model_fields.keys())
+
+    os.makedirs("comments", exist_ok=True)
     df.to_excel(f"comments/comments_{video_id}.xlsx", index=False)
