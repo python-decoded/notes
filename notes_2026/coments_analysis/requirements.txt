@@ -1,3 +1,9 @@
 laya
 pandas
 scikit-learn
+
+
+# downlod comments
+pydantic
+googleapiclient
+xlsxwriter
