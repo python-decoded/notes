@@ -7,7 +7,7 @@ from sklearn.model_selection import train_test_split
 
 MODEL_DIR = "./youtube-comments-model"
 TEXT_COLUMN = "textDisplay"
-LABEL_COLUMN = "labels"
+LABEL_COLUMN = "label"
 RANDOM_STATE = 42
 
 def read_dataset(file_path: str, text_column, label_column):

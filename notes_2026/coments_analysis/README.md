@@ -30,7 +30,8 @@ $env:YOUTUBE_API_KEY="<TOKEN>"; python .\donload_comments.py <video_id>
 
 
 ## Виконайте категоризацію даних
-1.Використайте файл `comments/labled_data.xlsx` для категоризації вивантажених коментарів.
+1.Використайте один з вивантажених файлів з директорії `comments` для категоризації коментарів.
+Або створіть власний файл.
 
 Для першої версії класифікатора використовуйте одну основну категорію на коментар. Категорії розділяють ставлення до автора, країни, настрій коментатора:
 
@@ -59,7 +60,7 @@ RUSOPHOBIA: "Розбомбити їх усіх!!!"
 ## Виконайте тренування моделі
 
 ```powershell
-python .\train_model.py --data "<Path to .xlsx or .csv with data>" --text-column textDisplay --label-column labels --model <path to model snapshot>
+python .\train_model.py --data "<Path to .xlsx or .csv with data>" --text-column textDisplay --label-column label --model <path to model snapshot>
 ```
 
 Скріпт виконує вибірку і створення 2х файлів `train.csv` та `test.csv`:
