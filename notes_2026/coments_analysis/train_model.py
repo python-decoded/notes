@@ -6,10 +6,26 @@ from sklearn.model_selection import train_test_split
 
 
 MODEL_DIR = "./youtube-comments-model"
-# DATA = r"C:\Users\1\PycharmProjects\notes\notes_2026\coments_analysis\comments\comments_6-2S_uAhmzg_classified.xlsx"
 TEXT_COLUMN = "textDisplay"
 LABEL_COLUMN = "labels"
 RANDOM_STATE = 42
+
+def read_dataset(file_path: str, text_column, label_column):
+    columns = {"comment": args.text_column,
+               "category": args.label_column}
+
+    if file_path.endswith(".xlsx"):
+        df = pd.read_excel(file_path, usecols=list(columns.values()))
+    elif file_path.endswith(".csv"):
+        df = pd.read_csv(file_path, usecols=list(columns.values()))
+
+    df = df.rename(columns={v: k for k, v in columns.items()})
+    df = df.dropna(subset=["comment", "category"])
+    df["comment"] = df["comment"].astype(str).str.strip()
+    df["category"] = df["category"].astype(str).str.strip()
+    df = df[(df["comment"] != "") & (df["category"] != "")]
+
+    return df
 
 
 def check_dataset(file_path):
@@ -58,23 +74,8 @@ parser.add_argument("--text-column", default=TEXT_COLUMN)
 parser.add_argument("--label-column", default=LABEL_COLUMN)
 args = parser.parse_args()
 
+df = read_dataset(args.data, args.text_column, args.label_column)
 
-
-columns = {"comment": args.text_column,
-           "category": args.label_column}
-
-if args.data.endswith(".xlsx"):
-    df = pd.read_excel(args.data, usecols=list(columns.values()))
-elif args.data.endswith(".csv"):
-    df = pd.read_csv(args.data, usecols=list(columns.values()))
-
-df = df.rename(columns={v: k for k, v in columns.items()})
-df = df.dropna(subset=["comment", "category"])
-df["comment"] = df["comment"].astype(str).str.strip()
-df["category"] = df["category"].astype(str).str.strip()
-df = df[(df["comment"] != "") & (df["category"] != "")]
-
-# Для стратифікації кожна категорія повинна мати достатньо прикладів.
 train_df, test_df = train_test_split(
     df,
     test_size=0.2,
