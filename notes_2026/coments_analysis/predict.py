@@ -48,7 +48,7 @@ def process_excel(input_file, output_file, text_column="textDisplay"):
         confidences.append(confidence)
 
     # Додаємо нові колонки
-    df["labels"] = labels
+    df["label"] = labels
     df["confidence"] = confidences
 
     # Зберігаємо результат
