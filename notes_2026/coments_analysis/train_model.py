@@ -11,8 +11,8 @@ LABEL_COLUMN = "label"
 RANDOM_STATE = 42
 
 def read_dataset(file_path: str, text_column, label_column):
-    columns = {"comment": args.text_column,
-               "category": args.label_column}
+    columns = {"comment": text_column,
+               "category": label_column}
 
     if file_path.endswith(".xlsx"):
         df = pd.read_excel(file_path, usecols=list(columns.values()))

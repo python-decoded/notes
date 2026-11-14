@@ -6,3 +6,5 @@ pandas
 
 # work with llm
 laya
+scikit-learn
+openpyxl
