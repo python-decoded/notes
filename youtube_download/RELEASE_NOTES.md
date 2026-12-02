@@ -3,6 +3,7 @@
 - Use `yt-dlp` for video, audio, thumbnails, descriptions, subtitles, and playlist and channel listings.
 - Remove the `pytubefix` and `youtube-transcript-api` dependencies. Use `yt-dlp[default]` for YouTube JavaScript challenge support with Deno.
 - Use FFmpeg to convert thumbnails to JPG.
+- Centralize `YoutubeDL` initialization and add function type hints and Pydantic models for video, subtitle, and collection metadata.
 
 ## Version 1.3.0
 - Supports download subtitles

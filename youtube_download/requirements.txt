@@ -2,3 +2,4 @@ gooey
 six  # gooey transitive dependency
 pyinstaller
 yt-dlp[default]
+pydantic>=2,<3

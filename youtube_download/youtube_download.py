@@ -1,23 +1,55 @@
 import json
 import time
+from argparse import Namespace
+from collections.abc import Mapping
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 import yt_dlp
 from gooey import Gooey, GooeyParser
+from pydantic import BaseModel
 
 
-def is_playlist(url):
+class SubtitleTrack(BaseModel):
+    ext: str | None = None
+    url: str | None = None
+    http_headers: dict[str, str] | None = None
+
+
+class VideoInfo(BaseModel):
+    title: str
+    description: str | None = None
+    subtitles: dict[str, list[SubtitleTrack]] | None = None
+    automatic_captions: dict[str, list[SubtitleTrack]] | None = None
+
+
+class CollectionEntry(BaseModel):
+    id: str
+    url: str
+
+
+class CollectionInfo(BaseModel):
+    title: str
+    channel: str | None = None
+    entries: list[CollectionEntry]
+
+
+def create_ydl(options: Mapping[str, Any] | None = None) -> yt_dlp.YoutubeDL:
+    return yt_dlp.YoutubeDL(dict(options) if options is not None else {})
+
+
+def is_playlist(url: str) -> bool:
     return "/playlist?list=" in url
 
 
-def is_channel(url):
+def is_channel(url: str) -> bool:
     return "/videos" in url or "@" in url
 
 
 @lru_cache
-def get_ranges(indexes):
+def get_ranges(indexes: str | None) -> list[range]:
 
     if not indexes or not indexes.strip():
         return []
@@ -34,7 +66,7 @@ def get_ranges(indexes):
     return ranges
 
 
-def in_indexes(idx, indexes):
+def in_indexes(idx: int, indexes: str | None) -> bool:
 
     ranges = get_ranges(indexes)
     if not ranges:
@@ -47,24 +79,24 @@ def in_indexes(idx, indexes):
 
 
 @lru_cache
-def get_video_info(url):
-    with yt_dlp.YoutubeDL({'noplaylist': True, 'ignore_no_formats_error': True}) as ydl:
-        return ydl.extract_info(url, download=False)
+def get_video_info(url: str) -> VideoInfo:
+    with create_ydl({'noplaylist': True, 'ignore_no_formats_error': True}) as ydl:
+        return VideoInfo.model_validate(ydl.extract_info(url, download=False))
 
 
-def get_collection_info(url):
-    with yt_dlp.YoutubeDL({'extract_flat': True}) as ydl:
-        return ydl.extract_info(url, download=False, process=False)
+def get_collection_info(url: str) -> CollectionInfo:
+    with create_ydl({'extract_flat': True}) as ydl:
+        return CollectionInfo.model_validate(ydl.extract_info(url, download=False, process=False))
 
 
-def get_title(url):
-    title = get_video_info(url)['title']
+def get_title(url: str) -> str:
+    title = get_video_info(url).title
     for char in '<>:"/\\|?*':
         title = title.replace(char, " ")
     return title
 
 
-def download_options(url, path):
+def download_options(url: str, path: str | Path) -> dict[str, str | bool]:
     title = get_title(url).replace('%', '%%')
     directory = str(path).replace('%', '%%')
     return {
@@ -73,27 +105,27 @@ def download_options(url, path):
     }
 
 
-def download_video(url, path):
+def download_video(url: str, path: str | Path) -> None:
     options = {
         **download_options(url, path),
         'format': 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best',
         'merge_output_format': 'mp4',
     }
     try:
-        with yt_dlp.YoutubeDL(options) as ydl:
+        with create_ydl(options) as ydl:
             ydl.download([url])
     except yt_dlp.utils.DownloadError as error:
         if 'ffmpeg' not in str(error).lower():
             raise
         print("FFmpeg недоступний. Завантажую відео з готовою аудіодоріжкою.")
-        with yt_dlp.YoutubeDL({**options, 'format': 'best'}) as ydl:
+        with create_ydl({**options, 'format': 'best'}) as ydl:
             ydl.download([url])
 
 
-def download_audio(url, path):
+def download_audio(url: str, path: str | Path) -> str:
     options = download_options(url, path)
     try:
-        with yt_dlp.YoutubeDL({
+        with create_ydl({
             **options,
             'format': 'bestaudio/best',
             'postprocessors': [{
@@ -108,23 +140,23 @@ def download_audio(url, path):
         if 'ffmpeg' not in str(error).lower() and 'ffprobe' not in str(error).lower():
             raise
         print("Конвертація в MP3 не вдалася. Завантажую аудіо у форматі M4A.")
-        with yt_dlp.YoutubeDL({**options, 'format': 'bestaudio[ext=m4a]'}) as ydl:
+        with create_ydl({**options, 'format': 'bestaudio[ext=m4a]'}) as ydl:
             info = ydl.extract_info(url, download=True)
             return ydl.prepare_filename(info)
 
 
-def download_info(url, path):
+def download_info(url: str, path: str | Path) -> None:
     info = get_video_info(url)
     filename = Path(path) / f'{get_title(url)}.txt'
-    filename.write_bytes(f"{get_title(url)}\n\n{info.get('description') or ''}".encode('utf-8'))
+    filename.write_bytes(f"{get_title(url)}\n\n{info.description or ''}".encode('utf-8'))
 
 
-def get_transcript(url, path, language='uk'):
+def get_transcript(url: str, path: str | Path, language: str = 'uk') -> None:
     info = get_video_info(url)
     filename = Path(path) / f'{get_title(url)}__transcript.txt'
     try:
-        captions = info.get('subtitles') or {}
-        automatic = info.get('automatic_captions') or {}
+        captions = info.subtitles or {}
+        automatic = info.automatic_captions or {}
         tracks = [
             *captions.get(language, ()),
             *automatic.get(f'{language}-orig', ()),
@@ -132,13 +164,13 @@ def get_transcript(url, path, language='uk'):
         ]
         track = next((
             item for item in tracks
-            if item.get('ext') == 'json3' and item.get('url') and 'tlang' not in parse_qs(urlsplit(item.get('url')).query)
+            if item.ext == 'json3' and item.url and 'tlang' not in parse_qs(urlsplit(item.url).query)
         ), None)
-        if track is None or track.get('url') is None:
+        if track is None or track.url is None:
             raise ValueError(f'Субтитри мовою {language} недоступні')
-        with yt_dlp.YoutubeDL() as ydl:
+        with create_ydl() as ydl:
             with ydl.urlopen(yt_dlp.networking.Request(
-                track.get('url'), headers=track.get('http_headers'),
+                track.url, headers=track.http_headers,
             )) as response:
                 events = json.load(response)['events']
         lines = [''.join(segment['utf8'] for segment in event.get('segs', ())) for event in events]
@@ -150,9 +182,9 @@ def get_transcript(url, path, language='uk'):
     filename.write_text(text, encoding='utf-8')
 
 
-def download_thumbnail(url, path):
+def download_thumbnail(url: str, path: str | Path) -> None:
     options = download_options(url, path)
-    with yt_dlp.YoutubeDL({
+    with create_ydl({
         **options,
         'skip_download': True,
         'writethumbnail': True,
@@ -171,13 +203,13 @@ def download_thumbnail(url, path):
         pass
 
 
-def process_list(url, args):
+def process_list(url: str, args: Namespace) -> None:
 
     info = get_collection_info(url)
-    urls = [entry['url'] for entry in info['entries']]
+    urls = [entry.url for entry in info.entries]
 
     print(f"Розраховані індекси: '{args.indexes}' {get_ranges(args.indexes)}")
-    print(f"Завантаження {len(urls)} відео з плейліста: '{info['title']}' \nдо папки: {args.download_dir}")
+    print(f"Завантаження {len(urls)} відео з плейліста: '{info.title}' \nдо папки: {args.download_dir}")
 
     for idx, url in enumerate(urls, start=1):
         time.sleep(5)
@@ -186,17 +218,17 @@ def process_list(url, args):
             process_video(url, args)
 
 
-def process_all_channel_videos(url, args):
+def process_all_channel_videos(url: str, args: Namespace) -> None:
 
     info = get_collection_info(url)
 
     urls = [
-        f'https://www.youtube.com/watch?v={entry["id"]}'
-        for entry in info['entries']
+        f"https://www.youtube.com/watch?v={entry.id}"
+        for entry in info.entries
     ]
 
     print(f"Розраховані індекси: '{args.indexes}' {get_ranges(args.indexes)}")
-    print(f"Завантаження {len(urls)} відео з Каналу: '{info.get('channel') or info['title']}' \nдо папки: {args.download_dir}")
+    print(f"Завантаження {len(urls)} відео з Каналу: '{info.channel or info.title}' \nдо папки: {args.download_dir}")
 
     for idx, url in enumerate(urls, start=1):
         if in_indexes(idx, args.indexes):
@@ -204,7 +236,7 @@ def process_all_channel_videos(url, args):
             process_video(url, args)
 
 
-def process_video(url, args):
+def process_video(url: str, args: Namespace) -> None:
 
     if args.video:
         download_video(url, args.download_dir)
@@ -221,7 +253,7 @@ def process_video(url, args):
 @Gooey(program_name="Youtube Downloader v1.4.0",
        default_size=(500, 600),
        clear_before_run=True)
-def main():
+def main() -> None:
     parser = GooeyParser()
     parser.add_argument("url", action="store", help="Url of video, playlist or channel.", metavar="Url")
     parser.add_argument("download_dir", widget="DirChooser",
