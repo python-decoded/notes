@@ -1,3 +1,7 @@
+## Version 1.4.0
+
+- Use `yt-dlp` for video, audio, thumbnails, descriptions, subtitles, and playlist and channel listings.
+
 ## Version 1.3.0
 - Supports download subtitles
 - Extend url formats for channel
