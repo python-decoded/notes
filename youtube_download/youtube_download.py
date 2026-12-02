@@ -156,6 +156,11 @@ def download_thumbnail(url, path):
         **options,
         'skip_download': True,
         'writethumbnail': True,
+        'postprocessors': [{
+            'key': 'FFmpegThumbnailsConvertor',
+            'format': 'jpg',
+            'when': 'before_dl',
+        }],
     }) as ydl:
         ydl.download([url])
 
