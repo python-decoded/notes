@@ -1,6 +1,7 @@
 ## Version 1.4.0
 
 - Use `yt-dlp` for video, audio, thumbnails, descriptions, subtitles, and playlist and channel listings.
+- Remove the `pytubefix` and `youtube-transcript-api` dependencies. Use `yt-dlp[default]` for YouTube JavaScript challenge support with Deno.
 
 ## Version 1.3.0
 - Supports download subtitles
