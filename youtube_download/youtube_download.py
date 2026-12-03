@@ -115,6 +115,11 @@ def download_video(url: str, path: str | Path) -> None:
         with create_ydl(options) as ydl:
             ydl.download([url])
     except yt_dlp.utils.DownloadError as error:
+        if 'http error 403' in str(error).lower():
+            print("YouTube повернув 403. Пробую завантажити MP4 із готовою аудіодоріжкою.")
+            with create_ydl({**options, 'format': 'best[ext=mp4]'}) as ydl:
+                ydl.download([url])
+            return
         if 'ffmpeg' not in str(error).lower():
             raise
         print("FFmpeg недоступний. Завантажую відео з готовою аудіодоріжкою.")
@@ -214,7 +219,7 @@ def process_list(url: str, args: Namespace) -> None:
     for idx, url in enumerate(urls, start=1):
         time.sleep(5)
         if in_indexes(idx, args.indexes):
-            print(f"{idx}: '{get_title(url)}")
+            print(f"{idx}: {url}")
             process_video(url, args)
 
 
@@ -232,22 +237,26 @@ def process_all_channel_videos(url: str, args: Namespace) -> None:
 
     for idx, url in enumerate(urls, start=1):
         if in_indexes(idx, args.indexes):
-            print(f"{idx}: '{get_title(url)}")
+            print(f"{idx}: {url}")
             process_video(url, args)
 
 
 def process_video(url: str, args: Namespace) -> None:
-
-    if args.video:
-        download_video(url, args.download_dir)
-    if args.audio:
-        download_audio(url, args.download_dir)
-    if args.thumbnail:
-        download_thumbnail(url, args.download_dir)
-    if args.description:
-        download_info(url, args.download_dir)
-    if args.transcript:
-        get_transcript(url, args.download_dir, args.transcript)
+    actions = (
+        (args.video, "відео", download_video, ()),
+        (args.audio, "аудіо", download_audio, ()),
+        (args.thumbnail, "обкладинку", download_thumbnail, ()),
+        (args.description, "опис", download_info, ()),
+        (args.transcript and args.transcript != "None", "транскрипт",
+         get_transcript, (args.transcript,)),
+    )
+    for enabled, label, download, extra_args in actions:
+        if not enabled:
+            continue
+        try:
+            download(url, args.download_dir, *extra_args)
+        except yt_dlp.utils.DownloadError as error:
+            print(f"Не вдалося завантажити {label} для {url}: {error}")
 
 
 @Gooey(program_name="Youtube Downloader v1.4.0",
@@ -265,8 +274,8 @@ def main() -> None:
     group.add_argument("--audio", action="store_true", help="Save as Audio")
     group.add_argument("--thumbnail", action="store_true", help="Save Thumbnail")
     group.add_argument("--description", action="store_true", help="Save Description")
-    group.add_argument("--transcript", type=str, default=None,  widget="Dropdown",
-                       choices=[None, "uk", "en", "pl", "de", "es", "fr", "it"],
+    group.add_argument("--transcript", default="None", widget="Dropdown",
+                       choices=["None", "uk", "en", "pl", "de", "es", "fr", "it"],
                        help="Save Transcript")
     group.add_argument("--indexes",
                        action="store",
@@ -274,16 +283,20 @@ def main() -> None:
 
     args = parser.parse_args()
 
-    if is_playlist(args.url):
-        process_list(args.url, args)
-    elif is_channel(args.url):
-        url = args.url.removesuffix("/videos") + "/videos"
-        process_all_channel_videos(url, args)
-    else:
-        print(f"Завантаження: '{get_title(args.url)}' \nдо папки: {args.download_dir}")
-        process_video(args.url, args)
+    try:
+        if is_playlist(args.url):
+            process_list(args.url, args)
+        elif is_channel(args.url):
+            url = args.url.removesuffix("/videos") + "/videos"
+            process_all_channel_videos(url, args)
+        else:
+            process_video(args.url, args)
+    except yt_dlp.utils.DownloadError as error:
+        print(f"Не вдалося отримати список відео для {args.url}: {error}")
+        return
 
-    print("Завантаження завершено")
+    print("Обробку завершено")
+
 
 
 main()
