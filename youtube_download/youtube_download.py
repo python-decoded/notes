@@ -1,5 +1,7 @@
 import json
+from subprocess import CalledProcessError
 import time
+from tempfile import TemporaryDirectory
 from argparse import Namespace
 from collections.abc import Mapping
 from functools import lru_cache
@@ -10,6 +12,8 @@ from urllib.parse import parse_qs, urlsplit
 import yt_dlp
 from gooey import Gooey, GooeyParser
 from pydantic import BaseModel
+
+from media_segmenter import MediaSegmenter, SegmentRanges
 
 
 class SubtitleTrack(BaseModel):
@@ -241,10 +245,33 @@ def process_all_channel_videos(url: str, args: Namespace) -> None:
             process_video(url, args)
 
 
-def process_video(url: str, args: Namespace) -> None:
+def download_segmented_media(url: str, path: str | Path, is_video: bool,
+                             segments: SegmentRanges) -> None:
+    directory = Path(path)
+    title = get_title(url)
+    with TemporaryDirectory(prefix=".segments-", dir=directory) as scratch:
+        work = Path(scratch)
+        if is_video:
+            download_video(url, work)
+            source = next((item for item in work.iterdir() if item.is_file()
+                           and item.stem == title and item.suffix != ".part"), None)
+            if source is None:
+                raise ValueError("Could not locate the downloaded video.")
+        else:
+            source = Path(download_audio(url, work))
+
+        MediaSegmenter.split(source, directory, title, is_video, segments)
+
+
+def process_video(url: str, args: Namespace,
+                  segments: SegmentRanges | None = None) -> None:
     actions = (
-        (args.video, "відео", download_video, ()),
-        (args.audio, "аудіо", download_audio, ()),
+        (args.video, "відео",
+         download_segmented_media if segments else download_video,
+         (True, segments) if segments else ()),
+        (args.audio, "аудіо",
+         download_segmented_media if segments else download_audio,
+         (False, segments) if segments else ()),
         (args.thumbnail, "обкладинку", download_thumbnail, ()),
         (args.description, "опис", download_info, ()),
         (args.transcript and args.transcript != "None", "транскрипт",
@@ -255,7 +282,7 @@ def process_video(url: str, args: Namespace) -> None:
             continue
         try:
             download(url, args.download_dir, *extra_args)
-        except yt_dlp.utils.DownloadError as error:
+        except (yt_dlp.utils.DownloadError, ValueError, OSError, CalledProcessError) as error:
             print(f"Не вдалося завантажити {label} для {url}: {error}")
 
 
@@ -277,6 +304,7 @@ def main() -> None:
     group.add_argument("--transcript", default="None", widget="Dropdown",
                        choices=["None", "uk", "en", "pl", "de", "es", "fr", "it"],
                        help="Save Transcript")
+    group.add_argument("--segments", default="", metavar="Segments", help=MediaSegmenter.HELP)
     group.add_argument("--indexes",
                        action="store",
                        help="Specify items indexes (for list and chanel download): 1,2,5-12")
@@ -290,7 +318,12 @@ def main() -> None:
             url = args.url.removesuffix("/videos") + "/videos"
             process_all_channel_videos(url, args)
         else:
-            process_video(args.url, args)
+            try:
+                segments = MediaSegmenter.parse(args.segments) if args.video or args.audio else []
+            except ValueError as error:
+                print(f"Segments: {error}")
+                return
+            process_video(args.url, args, segments)
     except yt_dlp.utils.DownloadError as error:
         print(f"Не вдалося отримати список відео для {args.url}: {error}")
         return
